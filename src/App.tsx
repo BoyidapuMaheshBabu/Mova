@@ -8,7 +8,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#0B0F1A] flex items-center justify-center p-4">
       <PromptBar
-        placeholder="Message MOVA…"
+        placeholder="Message Mova…"
         sparkColor="#0014f1"
         onSend={handleSend}
         onStop={() => console.log("Stopped")}
