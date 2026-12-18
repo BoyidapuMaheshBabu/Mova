@@ -1,18 +1,465 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  Menu,
+  X,
+  Plus,
+  Sparkles,
+  Copy,
+  Check,
+  Square,
+} from "lucide-react";
 import PromptBar from "@/components/PromptBar";
+import LineSidebar from "@/components/LineSidebar";
+import SpotlightCard from "@/components/SpotlightCard";
+import GlassSurface from "@/components/GlassSurface";
+
+type Role = "user" | "assistant";
+
+interface Message {
+  id: string;
+  role: Role;
+  content: string;
+  status?: "streaming" | "done" | "stopped";
+}
+
+interface ChatSession {
+  id: string;
+  title: string;
+  messages: Message[];
+}
+
+interface Suggestion {
+  title: string;
+  prompt: string;
+}
+
+const SUGGESTIONS: Suggestion[] = [
+  {
+    title: "Explain a complex idea simply",
+    prompt: "Explain how transformer models work in simple terms.",
+  },
+  {
+    title: "Design a modern UI",
+    prompt: "Give me a modern dark UI concept for an AI assistant app.",
+  },
+  {
+    title: "Write a concise product spec",
+    prompt: "Write a concise product spec for a mobile AI chat interface.",
+  },
+  {
+    title: "Brainstorm brand names",
+    prompt: "Suggest 10 short, premium, modern brand names for an AI chat product.",
+  },
+];
+
+function createId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function makeSessionTitle(text: string): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  return clean.length > 34 ? `${clean.slice(0, 34)}…` : clean;
+}
+
+function buildSimulatedReply(prompt: string): string {
+  return `You asked: "${prompt}"\n\nThis is a clean frontend shell. Connect your local model or API service to replace this streamed placeholder with real assistant responses.`;
+}
 
 export default function App() {
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const timerRef = useRef<number | null>(null);
+  const stoppedRef = useRef(false);
+  const activeAssistantIdRef = useRef<string | null>(null);
+
+  const activeSession =
+    sessions.find((s) => s.id === activeSessionId) ?? null;
+  const messages = activeSession?.messages ?? [];
+  const lastContent = messages[messages.length - 1]?.content ?? "";
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({
+      top: scrollRef.current.scrollHeight,
+      behavior: "smooth",
+    });
+  }, [activeSessionId, messages.length, lastContent]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearInterval(timerRef.current);
+    };
+  }, []);
+
+  const updateSessionMessages = (
+    sessionId: string,
+    updater: (prev: Message[]) => Message[]
+  ) => {
+    setSessions((prev) =>
+      prev.map((s) =>
+        s.id === sessionId ? { ...s, messages: updater(s.messages) } : s
+      )
+    );
+  };
+
+  const stopStreaming = () => {
+    stoppedRef.current = true;
+    if (timerRef.current) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    setBusy(false);
+
+    const sid = activeSessionId;
+    const aid = activeAssistantIdRef.current;
+    if (sid && aid) {
+      updateSessionMessages(sid, (prev) =>
+        prev.map((m) => (m.id === aid ? { ...m, status: "stopped" } : m))
+      );
+    }
+    activeAssistantIdRef.current = null;
+  };
+
+  const startFakeStream = (sessionId: string, prompt: string) => {
+    if (timerRef.current) window.clearInterval(timerRef.current);
+    stoppedRef.current = false;
+
+    const reply = buildSimulatedReply(prompt);
+    const assistantId = createId();
+    activeAssistantIdRef.current = assistantId;
+
+    setBusy(true);
+    updateSessionMessages(sessionId, (prev) => [
+      ...prev,
+      { id: assistantId, role: "assistant", content: "", status: "streaming" },
+    ]);
+
+    let index = 0;
+    timerRef.current = window.setInterval(() => {
+      if (stoppedRef.current) return;
+      index += 1;
+      const slice = reply.slice(0, index);
+
+      updateSessionMessages(sessionId, (prev) =>
+        prev.map((m) =>
+          m.id === assistantId
+            ? {
+                ...m,
+                content: slice,
+                status: index >= reply.length ? "done" : "streaming",
+              }
+            : m
+        )
+      );
+
+      if (index >= reply.length) {
+        if (timerRef.current) window.clearInterval(timerRef.current);
+        timerRef.current = null;
+        activeAssistantIdRef.current = null;
+        setBusy(false);
+      }
+    }, 16);
+  };
+
   const handleSend = (text: string) => {
-    console.log("Sent:", text);
+    const trimmed = text.trim();
+    if (!trimmed || busy) return;
+
+    const userMsg: Message = {
+      id: createId(),
+      role: "user",
+      content: trimmed,
+      status: "done",
+    };
+
+    let targetSessionId = activeSessionId;
+
+    if (!targetSessionId) {
+      const newSession: ChatSession = {
+        id: createId(),
+        title: makeSessionTitle(trimmed),
+        messages: [userMsg],
+      };
+      targetSessionId = newSession.id;
+      setSessions((prev) => [newSession, ...prev]);
+      setActiveSessionId(newSession.id);
+    } else {
+      updateSessionMessages(targetSessionId, (prev) => [...prev, userMsg]);
+    }
+
+    startFakeStream(targetSessionId, trimmed);
+  };
+
+  const handleNewChat = () => {
+    stopStreaming();
+    setActiveSessionId(null);
+    setSidebarOpen(false);
+  };
+
+  const handleSelectSession = (arg: unknown) => {
+    if (busy) stopStreaming();
+
+    if (typeof arg === "number" && sessions[arg]) {
+      setActiveSessionId(sessions[arg].id);
+    } else if (typeof arg === "string") {
+      const found = sessions.find((s) => s.title === arg);
+      if (found) setActiveSessionId(found.id);
+    }
+    setSidebarOpen(false);
+  };
+
+  const handleCopy = async (id: string, content: string) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId(null), 1500);
+    } catch {
+      // ignore
+    }
   };
 
   return (
-    <div className="min-h-screen bg-[#0B0F1A] flex items-center justify-center p-4">
-      <PromptBar
-        placeholder="Message Mova…"
-        sparkColor="#0014f1"
-        onSend={handleSend}
-        onStop={() => console.log("Stopped")}
-      />
+    <div className="relative flex h-dvh w-full overflow-hidden bg-[#0B0F1A] text-slate-100">
+      {/* Aurora background */}
+      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <div className="absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-600/25 blur-[120px]" />
+        <div className="absolute -bottom-32 -right-24 h-[28rem] w-[28rem] rounded-full bg-cyan-500/20 blur-[140px]" />
+        <div className="absolute left-1/2 top-1/3 h-72 w-72 -translate-x-1/2 rounded-full bg-teal-500/10 blur-[110px]" />
+      </div>
+
+      {/* Mobile backdrop */}
+      {sidebarOpen && (
+        <div
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden"
+        />
+      )}
+
+      {/* Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-white/10 bg-[#0F1422]/95 backdrop-blur-xl transition-transform duration-300 md:static md:translate-x-0 ${
+          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex items-center justify-between px-4 py-4">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 text-sm font-bold text-slate-950">
+              M
+            </span>
+            <span className="text-lg font-semibold tracking-wider text-white">
+              MOVA
+            </span>
+          </div>
+          <button
+            onClick={() => setSidebarOpen(false)}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white md:hidden"
+            aria-label="Close sidebar"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="px-3 pb-3">
+          <button
+            onClick={handleNewChat}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2.5 text-sm font-medium text-white transition hover:bg-white/[0.12]"
+          >
+            <Plus className="h-4 w-4" />
+            New Chat
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4">
+          <p className="mb-2 px-2 text-xs font-medium uppercase tracking-wider text-slate-500">
+            Chats
+          </p>
+
+          {sessions.length === 0 ? (
+            <div className="rounded-xl border border-white/5 bg-white/[0.02] px-3 py-6 text-center">
+              <p className="text-xs text-slate-400">No conversations yet</p>
+              <p className="mt-1 text-[11px] text-slate-500">
+                Send a message to start one.
+              </p>
+            </div>
+          ) : (
+            <LineSidebar
+              items={sessions.map((s) => s.title)}
+              accentColor="#00f4f1"
+              textColor="#94a3b8"
+              markerColor="#00f4f1"
+              proximityRadius={120}
+              onItemClick={handleSelectSession}
+              className="w-full overflow-hidden"
+            />
+          )}
+        </div>
+
+        <div className="border-t border-white/10 p-4">
+          <div className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2">
+            <span className="text-xs text-slate-400">Model</span>
+            <span className="text-xs font-medium text-cyan-300">
+              MOVA Nova 3
+            </span>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main column */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex shrink-0 items-center justify-between border-b border-white/[0.08] px-4 py-3 backdrop-blur-md">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setSidebarOpen(true)}
+              className="rounded-lg p-2 text-slate-300 hover:bg-white/10 md:hidden"
+              aria-label="Open sidebar"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-semibold tracking-wide text-white">
+                {activeSession ? activeSession.title : "New Conversation"}
+              </h1>
+              <p className="text-xs text-slate-400">
+                {activeSession
+                  ? `${activeSession.messages.length} message${
+                      activeSession.messages.length === 1 ? "" : "s"
+                    }`
+                  : "MOVA Assistant"}
+              </p>
+            </div>
+          </div>
+
+          <div className="hidden items-center gap-2 sm:flex">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            <span className="text-xs text-slate-400">Ready</span>
+          </div>
+        </header>
+
+        <main
+          ref={scrollRef}
+          className="flex-1 overflow-y-auto px-4 py-6 sm:px-6"
+        >
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+            {messages.length === 0 ? (
+              <div className="flex min-h-[55vh] flex-col items-center justify-center text-center">
+                <div className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] backdrop-blur-md">
+                  <Sparkles className="h-6 w-6 text-cyan-300" />
+                </div>
+                <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+                  What shall we explore today?
+                </h2>
+                <p className="mt-2 max-w-md text-sm text-slate-400">
+                  Ask anything below, or pick a starter prompt.
+                </p>
+
+                <div className="mt-8 grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
+                  {SUGGESTIONS.map((item) => (
+                    <SpotlightCard
+                      key={item.title}
+                      onClick={() => handleSend(item.prompt)}
+                      spotlightColor="rgba(0, 244, 241, 0.22)"
+                      className="cursor-pointer rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-left transition hover:border-cyan-400/30"
+                    >
+                      <p className="text-sm font-medium text-slate-100">
+                        {item.title}
+                      </p>
+                      <p className="mt-1 line-clamp-2 text-xs text-slate-400">
+                        {item.prompt}
+                      </p>
+                    </SpotlightCard>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              messages.map((m) => {
+                const isUser = m.role === "user";
+                const isStreamingEmpty =
+                  !isUser && m.status === "streaming" && m.content === "";
+
+                return (
+                  <div
+                    key={m.id}
+                    className={`flex w-full ${
+                      isUser ? "justify-end" : "justify-start"
+                    }`}
+                  >
+                    {isUser ? (
+                      <div className="max-w-[85%] rounded-2xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-4 py-2.5 text-sm leading-relaxed text-white shadow-lg shadow-indigo-500/10 sm:max-w-[78%]">
+                        <p className="whitespace-pre-wrap">{m.content}</p>
+                      </div>
+                    ) : (
+                      <div className="group relative max-w-[90%] sm:max-w-[82%]">
+                        <GlassSurface
+                          width="100%"
+                          borderRadius={16}
+                          backgroundOpacity={0.08}
+                          saturation={1.2}
+                          blur={12}
+                          className="w-full border border-white/10"
+                        >
+                          <div className="px-4 py-2.5 text-sm leading-relaxed text-slate-100">
+                            {isStreamingEmpty ? (
+                              <div className="flex items-center gap-1.5 py-1">
+                                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300 [animation-delay:-0.2s]" />
+                                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300 [animation-delay:-0.1s]" />
+                                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300" />
+                              </div>
+                            ) : (
+                              <p className="whitespace-pre-wrap">{m.content}</p>
+                            )}
+                          </div>
+                        </GlassSurface>
+
+                        {m.content && (
+                          <button
+                            onClick={() => handleCopy(m.id, m.content)}
+                            className="absolute right-2 top-2 rounded-lg border border-white/10 bg-[#131A2A] p-1.5 text-slate-400 opacity-0 shadow transition hover:text-white group-hover:opacity-100"
+                            aria-label="Copy message"
+                          >
+                            {copiedId === m.id ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-400" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </main>
+
+        <div className="shrink-0 border-t border-white/[0.08] bg-[#0B0F1A]/80 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:px-6">
+          <div className="mx-auto w-full max-w-3xl">
+            <PromptBar
+              placeholder="Message MOVA…"
+              background="#151A28"
+              color="#E2E8F0"
+              menuBackground="#151A28"
+              sparkColor="#00f4f1"
+              busy={busy}
+              onSend={handleSend}
+              onStop={stopStreaming}
+            />
+            {busy && (
+              <button
+                onClick={stopStreaming}
+                className="mx-auto mt-2 flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 text-xs text-slate-300 hover:bg-white/[0.12]"
+              >
+                <Square className="h-3 w-3 fill-current" />
+                Stop generating
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
