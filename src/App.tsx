@@ -12,6 +12,9 @@ import {
   Palette,
   FileText,
   Lightbulb,
+  RotateCcw,
+  ThumbsUp,
+  ThumbsDown,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import PromptBar from "@/components/PromptBar";
@@ -27,6 +30,13 @@ import {
 } from "@/lib/theme";
 
 const SPOTLIGHT_COLOR = withAlpha(accent, 0.22);
+
+const ACTION_BUTTON_CLASS =
+  "inline-flex h-7 w-7 items-center justify-center rounded-lg transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300/60";
+const ACTION_IDLE_CLASS =
+  "text-slate-400 hover:bg-white/[0.06] hover:text-white";
+
+type FeedbackKind = "up" | "down";
 
 type Role = "user" | "assistant";
 
@@ -96,6 +106,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<Record<string, FeedbackKind>>({});
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
@@ -106,6 +117,9 @@ export default function App() {
     sessions.find((s) => s.id === activeSessionId) ?? null;
   const messages = activeSession?.messages ?? [];
   const lastContent = messages[messages.length - 1]?.content ?? "";
+  const streamingContent =
+    messages.find((m) => m.role === "assistant" && m.status === "streaming")
+      ?.content ?? "";
   const activeSessionIndex = sessions.findIndex(
     (s) => s.id === activeSessionId
   );
@@ -117,7 +131,7 @@ export default function App() {
       top: scrollRef.current.scrollHeight,
       behavior: "smooth",
     });
-  }, [activeSessionId, messages.length, lastContent]);
+  }, [activeSessionId, messages.length, lastContent, streamingContent]);
 
   useEffect(() => {
     return () => {
@@ -163,19 +177,38 @@ export default function App() {
     activeAssistantIdRef.current = null;
   };
 
-  const startFakeStream = (sessionId: string, prompt: string) => {
+  const startFakeStream = (
+    sessionId: string,
+    prompt: string,
+    replaceMessageId?: string
+  ) => {
     if (timerRef.current) window.clearInterval(timerRef.current);
     stoppedRef.current = false;
 
     const reply = buildSimulatedReply(prompt);
     const assistantId = createId();
     activeAssistantIdRef.current = assistantId;
+    const assistantMessage: Message = {
+      id: assistantId,
+      role: "assistant",
+      content: "",
+      status: "streaming",
+    };
 
     setBusy(true);
-    updateSessionMessages(sessionId, (prev) => [
-      ...prev,
-      { id: assistantId, role: "assistant", content: "", status: "streaming" },
-    ]);
+    updateSessionMessages(sessionId, (prev) => {
+      if (replaceMessageId) {
+        const targetIndex = prev.findIndex(
+          (m) => m.id === replaceMessageId && m.role === "assistant"
+        );
+        if (targetIndex >= 0) {
+          const next = [...prev];
+          next[targetIndex] = assistantMessage;
+          return next;
+        }
+      }
+      return [...prev, assistantMessage];
+    });
 
     let index = 0;
     timerRef.current = window.setInterval(() => {
@@ -259,6 +292,53 @@ export default function App() {
     } catch {
       // ignore
     }
+  };
+
+  const handleRegenerate = (messageId: string) => {
+    const sid = activeSessionId;
+    if (!sid) return;
+
+    const session = sessions.find((s) => s.id === sid);
+    if (!session) return;
+
+    const targetIndex = session.messages.findIndex(
+      (m) => m.id === messageId && m.role === "assistant"
+    );
+    if (targetIndex < 0) return;
+
+    let prompt = "";
+    for (let i = targetIndex - 1; i >= 0; i--) {
+      if (session.messages[i].role === "user") {
+        prompt = session.messages[i].content.trim();
+        break;
+      }
+    }
+    if (!prompt) return;
+
+    if (busy || timerRef.current || activeAssistantIdRef.current) {
+      stopStreaming();
+    }
+
+    setFeedback((prev) => {
+      if (!(messageId in prev)) return prev;
+      const next = { ...prev };
+      delete next[messageId];
+      return next;
+    });
+
+    startFakeStream(sid, prompt, messageId);
+  };
+
+  const handleFeedback = (id: string, kind: FeedbackKind) => {
+    setFeedback((prev) => {
+      const next = { ...prev };
+      if (next[id] === kind) {
+        delete next[id];
+      } else {
+        next[id] = kind;
+      }
+      return next;
+    });
   };
 
   return (
@@ -446,7 +526,7 @@ export default function App() {
                           <p className="whitespace-pre-wrap">{m.content}</p>
                         </div>
                       ) : (
-                        <div className="group relative max-w-[90%] pb-8 sm:max-w-[82%] sm:pb-0">
+                        <div className="max-w-[90%] sm:max-w-[82%]">
                           <GlassSurface
                             width="100%"
                             height="auto"
@@ -458,7 +538,11 @@ export default function App() {
                           >
                             <div className="w-full min-w-0 break-words px-4 py-2.5 text-sm leading-relaxed text-slate-100">
                               {isStreamingEmpty ? (
-                                <div className="flex items-center gap-1.5 py-1">
+                                <div
+                                  role="status"
+                                  aria-label="MOVA is typing"
+                                  className="flex items-center gap-1.5 py-1"
+                                >
                                   <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300 [animation-delay:-0.2s]" />
                                   <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300 [animation-delay:-0.1s]" />
                                   <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300" />
@@ -470,23 +554,77 @@ export default function App() {
                           </GlassSurface>
 
                           {m.content && (
-                            <button
-                              onClick={() => handleCopy(m.id, m.content)}
-                              className="absolute right-1 bottom-0 rounded-lg border border-white/10 bg-[#131A2A] p-1.5 text-slate-400 opacity-100 shadow transition hover:text-white focus-visible:opacity-100 sm:top-2 sm:right-2 sm:bottom-auto sm:opacity-0 sm:group-hover:opacity-100"
-                              aria-label="Copy message"
+                            <div
+                              role="group"
+                              aria-label="Message actions"
+                              className="mt-1.5 flex items-center gap-0.5"
                             >
-                              {copiedId === m.id ? (
-                                <Check
-                                  className="h-3.5 w-3.5 text-emerald-400"
-                                  aria-hidden="true"
-                                />
-                              ) : (
-                                <Copy
+                              <button
+                                type="button"
+                                onClick={() => handleCopy(m.id, m.content)}
+                                aria-label="Copy message"
+                                className={`${ACTION_BUTTON_CLASS} ${ACTION_IDLE_CLASS}`}
+                              >
+                                {copiedId === m.id ? (
+                                  <Check
+                                    className="h-3.5 w-3.5 text-emerald-400"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <Copy
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleRegenerate(m.id)}
+                                disabled={busy}
+                                aria-label="Regenerate response"
+                                className={`${ACTION_BUTTON_CLASS} ${ACTION_IDLE_CLASS} disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-400`}
+                              >
+                                <RotateCcw
                                   className="h-3.5 w-3.5"
                                   aria-hidden="true"
                                 />
-                              )}
-                            </button>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleFeedback(m.id, "up")}
+                                aria-label="Like response"
+                                aria-pressed={feedback[m.id] === "up"}
+                                className={`${ACTION_BUTTON_CLASS} ${
+                                  feedback[m.id] === "up"
+                                    ? "bg-cyan-400/10 text-cyan-300 hover:bg-cyan-400/15"
+                                    : ACTION_IDLE_CLASS
+                                }`}
+                              >
+                                <ThumbsUp
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleFeedback(m.id, "down")}
+                                aria-label="Dislike response"
+                                aria-pressed={feedback[m.id] === "down"}
+                                className={`${ACTION_BUTTON_CLASS} ${
+                                  feedback[m.id] === "down"
+                                    ? "bg-rose-400/10 text-rose-400 hover:bg-rose-400/15"
+                                    : ACTION_IDLE_CLASS
+                                }`}
+                              >
+                                <ThumbsDown
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            </div>
                           )}
                         </div>
                       )}
