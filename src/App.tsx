@@ -7,7 +7,13 @@ import {
   Copy,
   Check,
   Square,
+  ChevronDown,
+  BookOpen,
+  Palette,
+  FileText,
+  Lightbulb,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import PromptBar from "@/components/PromptBar";
 import LineSidebar from "@/components/LineSidebar";
 import SpotlightCard from "@/components/SpotlightCard";
@@ -39,25 +45,35 @@ interface ChatSession {
 
 interface Suggestion {
   title: string;
+  subtitle: string;
   prompt: string;
+  icon: LucideIcon;
 }
 
 const SUGGESTIONS: Suggestion[] = [
   {
     title: "Explain a complex idea simply",
+    subtitle: "Break down a tricky concept in plain words",
     prompt: "Explain how transformer models work in simple terms.",
+    icon: BookOpen,
   },
   {
     title: "Design a modern UI",
+    subtitle: "Get a dark, polished interface concept",
     prompt: "Give me a modern dark UI concept for an AI assistant app.",
+    icon: Palette,
   },
   {
     title: "Write a concise product spec",
+    subtitle: "Outline a focused feature spec",
     prompt: "Write a concise product spec for a mobile AI chat interface.",
+    icon: FileText,
   },
   {
     title: "Brainstorm brand names",
+    subtitle: "Explore short, premium name ideas",
     prompt: "Suggest 10 short, premium, modern brand names for an AI chat product.",
+    icon: Lightbulb,
   },
 ];
 
@@ -93,6 +109,7 @@ export default function App() {
   const activeSessionIndex = sessions.findIndex(
     (s) => s.id === activeSessionId
   );
+  const hasMessages = messages.length > 0;
 
   useEffect(() => {
     if (messages.length === 0) return;
@@ -263,6 +280,7 @@ export default function App() {
 
       {/* Sidebar */}
       <aside
+        aria-label="Sidebar"
         className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-72 max-w-[85vw] flex-col overflow-hidden border-r border-white/10 bg-[#0F1422]/95 shadow-2xl shadow-black/40 backdrop-blur-xl transition-transform duration-300 md:static md:h-auto md:w-80 md:max-w-none md:translate-x-0 md:shadow-none ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
@@ -288,42 +306,69 @@ export default function App() {
         <div className="shrink-0 px-3 pb-3">
           <button
             onClick={handleNewChat}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2.5 text-sm font-medium text-white transition hover:bg-white/[0.12]"
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-3 py-2.5 text-sm font-medium text-white transition hover:bg-white/[0.12]"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            New Chat
+            New chat
           </button>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-4">
-          <p className="mb-2 px-2 text-xs font-medium uppercase tracking-wider text-slate-500">
-            Chats
-          </p>
+          <nav aria-label="Chat navigation" className="flex flex-col gap-5 pt-1">
+            <section aria-labelledby="sidebar-pinned-heading">
+              <h2
+                id="sidebar-pinned-heading"
+                className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+              >
+                Pinned
+              </h2>
+              <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-xs text-slate-500">
+                No pinned chats
+              </div>
+            </section>
 
-          {sessions.length === 0 ? (
-            <div className="rounded-xl border border-white/5 bg-white/[0.02] px-3 py-6 text-center">
-              <p className="text-xs text-slate-400">No conversations yet</p>
-              <p className="mt-1 text-[11px] text-slate-500">
-                Send a message to start one.
-              </p>
-            </div>
-          ) : (
-            <LineSidebar
-              items={sessions.map((s) => s.title)}
-              accentColor={accent}
-              textColor={textMuted}
-              markerColor={accent}
-              proximityRadius={120}
-              markerLength={32}
-              markerGap={8}
-              fontSize={0.875}
-              defaultActive={
-                activeSessionIndex >= 0 ? activeSessionIndex : null
-              }
-              onItemClick={handleSelectSession}
-              className="w-full max-w-full overflow-hidden"
-            />
-          )}
+            <section aria-labelledby="sidebar-projects-heading">
+              <h2
+                id="sidebar-projects-heading"
+                className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+              >
+                Projects
+              </h2>
+              <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-xs text-slate-500">
+                No projects
+              </div>
+            </section>
+
+            <section aria-labelledby="sidebar-recents-heading">
+              <h2
+                id="sidebar-recents-heading"
+                className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+              >
+                Recents
+              </h2>
+              {sessions.length === 0 ? (
+                <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-xs text-slate-500">
+                  Your conversations will appear here.
+                </div>
+              ) : (
+                <LineSidebar
+                  items={sessions.map((s) => s.title)}
+                  accentColor={accent}
+                  textColor={textMuted}
+                  markerColor={accent}
+                  proximityRadius={120}
+                  markerLength={32}
+                  markerGap={8}
+                  fontSize={0.875}
+                  defaultActive={
+                    activeSessionIndex >= 0 ? activeSessionIndex : null
+                  }
+                  onItemClick={handleSelectSession}
+                  className="w-full max-w-full overflow-hidden"
+                />
+              )}
+            </section>
+          </nav>
         </div>
 
         <div className="shrink-0 border-t border-white/10 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-4">
@@ -348,13 +393,23 @@ export default function App() {
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <div className="min-w-0">
-              <h1 className="truncate text-sm font-semibold tracking-wide text-white">
-                {activeSession ? activeSession.title : "New Conversation"}
-              </h1>
-              <p className="text-xs text-slate-400">
-                {activeSession
-                  ? `${activeSession.messages.length} message${
-                      activeSession.messages.length === 1 ? "" : "s"
+              <div className="flex min-w-0 items-center gap-1.5">
+                <h1 className="truncate text-sm font-semibold tracking-wide text-white">
+                  {hasMessages && activeSession
+                    ? activeSession.title
+                    : "New chat"}
+                </h1>
+                {hasMessages && activeSession && (
+                  <ChevronDown
+                    className="h-3.5 w-3.5 shrink-0 text-slate-500"
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+              <p className="truncate text-xs text-slate-400">
+                {hasMessages
+                  ? `${messages.length} message${
+                      messages.length === 1 ? "" : "s"
                     }`
                   : "MOVA Assistant"}
               </p>
@@ -367,146 +422,180 @@ export default function App() {
           </div>
         </header>
 
-        <main
-          ref={scrollRef}
-          className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-6 sm:px-6"
-        >
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-            {messages.length === 0 ? (
-              <div className="flex min-h-[55vh] flex-col items-center justify-center text-center">
-                <div className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] backdrop-blur-md">
-                  <Sparkles className="h-6 w-6 text-cyan-300" aria-hidden="true" />
+        {hasMessages ? (
+          <>
+            <main
+              ref={scrollRef}
+              className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-6 sm:px-6"
+            >
+              <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+                {messages.map((m) => {
+                  const isUser = m.role === "user";
+                  const isStreamingEmpty =
+                    !isUser && m.status === "streaming" && m.content === "";
+
+                  return (
+                    <div
+                      key={m.id}
+                      className={`flex w-full ${
+                        isUser ? "justify-end" : "justify-start"
+                      }`}
+                    >
+                      {isUser ? (
+                        <div className="max-w-[85%] break-words rounded-2xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-4 py-2.5 text-sm leading-relaxed text-white shadow-lg shadow-indigo-500/10 sm:max-w-[78%]">
+                          <p className="whitespace-pre-wrap">{m.content}</p>
+                        </div>
+                      ) : (
+                        <div className="group relative max-w-[90%] pb-8 sm:max-w-[82%] sm:pb-0">
+                          <GlassSurface
+                            width="100%"
+                            height="auto"
+                            borderRadius={16}
+                            backgroundOpacity={0.08}
+                            saturation={1.2}
+                            blur={12}
+                            className="w-full max-w-full overflow-hidden border border-white/10"
+                          >
+                            <div className="w-full min-w-0 break-words px-4 py-2.5 text-sm leading-relaxed text-slate-100">
+                              {isStreamingEmpty ? (
+                                <div className="flex items-center gap-1.5 py-1">
+                                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300 [animation-delay:-0.2s]" />
+                                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300 [animation-delay:-0.1s]" />
+                                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300" />
+                                </div>
+                              ) : (
+                                <p className="whitespace-pre-wrap">{m.content}</p>
+                              )}
+                            </div>
+                          </GlassSurface>
+
+                          {m.content && (
+                            <button
+                              onClick={() => handleCopy(m.id, m.content)}
+                              className="absolute right-1 bottom-0 rounded-lg border border-white/10 bg-[#131A2A] p-1.5 text-slate-400 opacity-100 shadow transition hover:text-white focus-visible:opacity-100 sm:top-2 sm:right-2 sm:bottom-auto sm:opacity-0 sm:group-hover:opacity-100"
+                              aria-label="Copy message"
+                            >
+                              {copiedId === m.id ? (
+                                <Check
+                                  className="h-3.5 w-3.5 text-emerald-400"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <Copy
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </main>
+
+            <div className="shrink-0 border-t border-white/[0.08] bg-[#0B0F1A]/80 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:px-6">
+              <div className="mx-auto w-full max-w-3xl">
+                <p className="mb-2 text-center text-[11px] leading-4 text-slate-500">
+                  MOVA can make mistakes. Check important info.
+                </p>
+                <PromptBar
+                  placeholder="Message MOVA…"
+                  width={768}
+                  background={surface}
+                  color={textPrimary}
+                  menuBackground={surface}
+                  sparkColor={accent}
+                  busy={busy}
+                  onSend={handleSend}
+                  onStop={stopStreaming}
+                />
+                {busy && (
+                  <button
+                    onClick={stopStreaming}
+                    className="mx-auto mt-2 flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 text-xs text-slate-300 hover:bg-white/[0.12]"
+                  >
+                    <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                    Stop generating
+                  </button>
+                )}
+              </div>
+            </div>
+          </>
+        ) : (
+          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 sm:px-6">
+            <div className="mx-auto my-auto flex w-full max-w-2xl flex-col py-8 sm:py-10">
+              <div className="flex flex-col items-center text-center">
+                <div className="mb-5 inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] backdrop-blur-md">
+                  <Sparkles className="h-5 w-5 text-cyan-300" aria-hidden="true" />
                 </div>
-                <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-                  What shall we explore today?
+                <h2 className="text-2xl font-light tracking-tight text-white sm:text-3xl">
+                  What's on the agenda today?
                 </h2>
                 <p className="mt-2 max-w-md text-sm text-slate-400">
-                  Ask anything below, or pick a starter prompt.
+                  Ask anything, or pick a quick action to get started.
                 </p>
-
-                <div className="mt-8 grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
-                  {SUGGESTIONS.map((item) => (
-                    <SpotlightCard
-                      key={item.title}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`Use suggestion: ${item.title}`}
-                      onClick={() => handleSend(item.prompt)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          handleSend(item.prompt);
-                        }
-                      }}
-                      spotlightColor={SPOTLIGHT_COLOR}
-                      className="cursor-pointer rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-left transition hover:border-cyan-400/30 focus-visible:border-cyan-400/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300/60"
-                    >
-                      <p className="text-sm font-medium text-slate-100">
-                        {item.title}
-                      </p>
-                      <p className="mt-1 line-clamp-2 text-xs text-slate-400">
-                        {item.prompt}
-                      </p>
-                    </SpotlightCard>
-                  ))}
-                </div>
               </div>
-            ) : (
-              messages.map((m) => {
-                const isUser = m.role === "user";
-                const isStreamingEmpty =
-                  !isUser && m.status === "streaming" && m.content === "";
 
-                return (
-                  <div
-                    key={m.id}
-                    className={`flex w-full ${
-                      isUser ? "justify-end" : "justify-start"
-                    }`}
-                  >
-                    {isUser ? (
-                      <div className="max-w-[85%] break-words rounded-2xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-4 py-2.5 text-sm leading-relaxed text-white shadow-lg shadow-indigo-500/10 sm:max-w-[78%]">
-                        <p className="whitespace-pre-wrap">{m.content}</p>
-                      </div>
-                    ) : (
-                      <div className="group relative max-w-[90%] pb-8 sm:max-w-[82%] sm:pb-0">
-                        <GlassSurface
-                          width="100%"
-                          height="auto"
-                          borderRadius={16}
-                          backgroundOpacity={0.08}
-                          saturation={1.2}
-                          blur={12}
-                          className="w-full max-w-full overflow-hidden border border-white/10"
-                        >
-                          <div className="w-full min-w-0 break-words px-4 py-2.5 text-sm leading-relaxed text-slate-100">
-                            {isStreamingEmpty ? (
-                              <div className="flex items-center gap-1.5 py-1">
-                                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300 [animation-delay:-0.2s]" />
-                                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300 [animation-delay:-0.1s]" />
-                                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300" />
-                              </div>
-                            ) : (
-                              <p className="whitespace-pre-wrap">{m.content}</p>
-                            )}
-                          </div>
-                        </GlassSurface>
+              <div className="mx-auto mt-7 w-full max-w-2xl">
+                <PromptBar
+                  placeholder="Ask MOVA…"
+                  width={768}
+                  background={surface}
+                  color={textPrimary}
+                  menuBackground={surface}
+                  sparkColor={accent}
+                  busy={busy}
+                  onSend={handleSend}
+                  onStop={stopStreaming}
+                />
+              </div>
 
-                        {m.content && (
-                          <button
-                            onClick={() => handleCopy(m.id, m.content)}
-                            className="absolute right-1 bottom-0 rounded-lg border border-white/10 bg-[#131A2A] p-1.5 text-slate-400 opacity-100 shadow transition hover:text-white focus-visible:opacity-100 sm:top-2 sm:right-2 sm:bottom-auto sm:opacity-0 sm:group-hover:opacity-100"
-                            aria-label="Copy message"
-                          >
-                            {copiedId === m.id ? (
-                              <Check
-                                className="h-3.5 w-3.5 text-emerald-400"
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <Copy
-                                className="h-3.5 w-3.5"
-                                aria-hidden="true"
-                              />
-                            )}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </main>
-
-        <div className="shrink-0 border-t border-white/[0.08] bg-[#0B0F1A]/80 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:px-6">
-          <div className="mx-auto w-full max-w-3xl">
-            <p className="mb-2 text-center text-[11px] leading-4 text-slate-500">
-              MOVA can make mistakes. Check important info.
-            </p>
-            <PromptBar
-              placeholder="Message MOVA…"
-              width={768}
-              background={surface}
-              color={textPrimary}
-              menuBackground={surface}
-              sparkColor={accent}
-              busy={busy}
-              onSend={handleSend}
-              onStop={stopStreaming}
-            />
-            {busy && (
-              <button
-                onClick={stopStreaming}
-                className="mx-auto mt-2 flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 text-xs text-slate-300 hover:bg-white/[0.12]"
+              <div
+                role="group"
+                aria-label="Quick actions"
+                className="mx-auto mt-5 flex w-full max-w-2xl flex-col gap-2"
               >
-                <Square className="h-3 w-3 fill-current" aria-hidden="true" />
-                Stop generating
-              </button>
-            )}
-          </div>
-        </div>
+                {SUGGESTIONS.map((item) => (
+                  <SpotlightCard
+                    key={item.title}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Use suggestion: ${item.title}`}
+                    onClick={() => handleSend(item.prompt)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        handleSend(item.prompt);
+                      }
+                    }}
+                    spotlightColor={SPOTLIGHT_COLOR}
+                    style={{
+                      borderRadius: "12px",
+                      padding: "8px 14px",
+                      boxShadow: "none",
+                    }}
+                    className="group flex w-full cursor-pointer items-center gap-3 border border-white/10 bg-white/[0.04] text-left transition hover:border-cyan-400/30 hover:bg-white/[0.06] focus-visible:border-cyan-400/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300/60"
+                  >
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-cyan-300">
+                      <item.icon className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium leading-[18px] text-slate-100">
+                        {item.title}
+                      </span>
+                      <span className="block truncate text-[11px] leading-[14px] text-slate-400">
+                        {item.subtitle}
+                      </span>
+                    </span>
+                  </SpotlightCard>
+                ))}
+              </div>
+            </div>
+          </main>
+        )}
       </div>
     </div>
   );
