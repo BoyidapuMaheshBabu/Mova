@@ -12,6 +12,15 @@ import PromptBar from "@/components/PromptBar";
 import LineSidebar from "@/components/LineSidebar";
 import SpotlightCard from "@/components/SpotlightCard";
 import GlassSurface from "@/components/GlassSurface";
+import {
+  accent,
+  surface,
+  textPrimary,
+  textMuted,
+  withAlpha,
+} from "@/lib/theme";
+
+const SPOTLIGHT_COLOR = withAlpha(accent, 0.22);
 
 type Role = "user" | "assistant";
 
@@ -272,7 +281,7 @@ export default function App() {
             className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white md:hidden"
             aria-label="Close sidebar"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -281,7 +290,7 @@ export default function App() {
             onClick={handleNewChat}
             className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2.5 text-sm font-medium text-white transition hover:bg-white/[0.12]"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
             New Chat
           </button>
         </div>
@@ -301,9 +310,9 @@ export default function App() {
           ) : (
             <LineSidebar
               items={sessions.map((s) => s.title)}
-              accentColor="#00f4f1"
-              textColor="#94a3b8"
-              markerColor="#00f4f1"
+              accentColor={accent}
+              textColor={textMuted}
+              markerColor={accent}
               proximityRadius={120}
               markerLength={32}
               markerGap={8}
@@ -336,7 +345,7 @@ export default function App() {
               className="rounded-lg p-2 text-slate-300 hover:bg-white/10 md:hidden"
               aria-label="Open sidebar"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <div className="min-w-0">
               <h1 className="truncate text-sm font-semibold tracking-wide text-white">
@@ -366,7 +375,7 @@ export default function App() {
             {messages.length === 0 ? (
               <div className="flex min-h-[55vh] flex-col items-center justify-center text-center">
                 <div className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] backdrop-blur-md">
-                  <Sparkles className="h-6 w-6 text-cyan-300" />
+                  <Sparkles className="h-6 w-6 text-cyan-300" aria-hidden="true" />
                 </div>
                 <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
                   What shall we explore today?
@@ -389,7 +398,7 @@ export default function App() {
                           handleSend(item.prompt);
                         }
                       }}
-                      spotlightColor="rgba(0, 244, 241, 0.22)"
+                      spotlightColor={SPOTLIGHT_COLOR}
                       className="cursor-pointer rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-left transition hover:border-cyan-400/30 focus-visible:border-cyan-400/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300/60"
                     >
                       <p className="text-sm font-medium text-slate-100">
@@ -450,9 +459,15 @@ export default function App() {
                             aria-label="Copy message"
                           >
                             {copiedId === m.id ? (
-                              <Check className="h-3.5 w-3.5 text-emerald-400" />
+                              <Check
+                                className="h-3.5 w-3.5 text-emerald-400"
+                                aria-hidden="true"
+                              />
                             ) : (
-                              <Copy className="h-3.5 w-3.5" />
+                              <Copy
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
                             )}
                           </button>
                         )}
@@ -473,10 +488,10 @@ export default function App() {
             <PromptBar
               placeholder="Message MOVA…"
               width={768}
-              background="#151A28"
-              color="#E2E8F0"
-              menuBackground="#151A28"
-              sparkColor="#00f4f1"
+              background={surface}
+              color={textPrimary}
+              menuBackground={surface}
+              sparkColor={accent}
               busy={busy}
               onSend={handleSend}
               onStop={stopStreaming}
@@ -486,7 +501,7 @@ export default function App() {
                 onClick={stopStreaming}
                 className="mx-auto mt-2 flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 text-xs text-slate-300 hover:bg-white/[0.12]"
               >
-                <Square className="h-3 w-3 fill-current" />
+                <Square className="h-3 w-3 fill-current" aria-hidden="true" />
                 Stop generating
               </button>
             )}
