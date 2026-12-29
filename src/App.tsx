@@ -58,7 +58,7 @@ function createId(): string {
 
 function makeSessionTitle(text: string): string {
   const clean = text.replace(/\s+/g, " ").trim();
-  return clean.length > 34 ? `${clean.slice(0, 34)}…` : clean;
+  return clean.length > 20 ? `${clean.slice(0, 20).trimEnd()}…` : clean;
 }
 
 function buildSimulatedReply(prompt: string): string {
@@ -81,8 +81,12 @@ export default function App() {
     sessions.find((s) => s.id === activeSessionId) ?? null;
   const messages = activeSession?.messages ?? [];
   const lastContent = messages[messages.length - 1]?.content ?? "";
+  const activeSessionIndex = sessions.findIndex(
+    (s) => s.id === activeSessionId
+  );
 
   useEffect(() => {
+    if (messages.length === 0) return;
     scrollRef.current?.scrollTo({
       top: scrollRef.current.scrollHeight,
       behavior: "smooth",
@@ -94,6 +98,15 @@ export default function App() {
       if (timerRef.current) window.clearInterval(timerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sidebarOpen]);
 
   const updateSessionMessages = (
     sessionId: string,
@@ -241,11 +254,11 @@ export default function App() {
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-white/10 bg-[#0F1422]/95 backdrop-blur-xl transition-transform duration-300 md:static md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-72 max-w-[85vw] flex-col overflow-hidden border-r border-white/10 bg-[#0F1422]/95 shadow-2xl shadow-black/40 backdrop-blur-xl transition-transform duration-300 md:static md:h-auto md:w-80 md:max-w-none md:translate-x-0 md:shadow-none ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex items-center justify-between px-4 py-4">
+        <div className="flex shrink-0 items-center justify-between px-4 py-4">
           <div className="flex items-center gap-2">
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 text-sm font-bold text-slate-950">
               M
@@ -263,7 +276,7 @@ export default function App() {
           </button>
         </div>
 
-        <div className="px-3 pb-3">
+        <div className="shrink-0 px-3 pb-3">
           <button
             onClick={handleNewChat}
             className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2.5 text-sm font-medium text-white transition hover:bg-white/[0.12]"
@@ -273,7 +286,7 @@ export default function App() {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4">
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-4">
           <p className="mb-2 px-2 text-xs font-medium uppercase tracking-wider text-slate-500">
             Chats
           </p>
@@ -292,17 +305,23 @@ export default function App() {
               textColor="#94a3b8"
               markerColor="#00f4f1"
               proximityRadius={120}
+              markerLength={32}
+              markerGap={8}
+              fontSize={0.875}
+              defaultActive={
+                activeSessionIndex >= 0 ? activeSessionIndex : null
+              }
               onItemClick={handleSelectSession}
-              className="w-full overflow-hidden"
+              className="w-full max-w-full overflow-hidden"
             />
           )}
         </div>
 
-        <div className="border-t border-white/10 p-4">
+        <div className="shrink-0 border-t border-white/10 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-4">
           <div className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2">
             <span className="text-xs text-slate-400">Model</span>
             <span className="text-xs font-medium text-cyan-300">
-              MOVA Nova 3
+              MOVA Nova 4
             </span>
           </div>
         </div>
@@ -311,7 +330,7 @@ export default function App() {
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex shrink-0 items-center justify-between border-b border-white/[0.08] px-4 py-3 backdrop-blur-md">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <button
               onClick={() => setSidebarOpen(true)}
               className="rounded-lg p-2 text-slate-300 hover:bg-white/10 md:hidden"
@@ -333,7 +352,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="hidden items-center gap-2 sm:flex">
+          <div className="hidden shrink-0 items-center gap-2 sm:flex">
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
             <span className="text-xs text-slate-400">Ready</span>
           </div>
@@ -341,7 +360,7 @@ export default function App() {
 
         <main
           ref={scrollRef}
-          className="flex-1 overflow-y-auto px-4 py-6 sm:px-6"
+          className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-6 sm:px-6"
         >
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
             {messages.length === 0 ? (
@@ -360,9 +379,18 @@ export default function App() {
                   {SUGGESTIONS.map((item) => (
                     <SpotlightCard
                       key={item.title}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Use suggestion: ${item.title}`}
                       onClick={() => handleSend(item.prompt)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          handleSend(item.prompt);
+                        }
+                      }}
                       spotlightColor="rgba(0, 244, 241, 0.22)"
-                      className="cursor-pointer rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-left transition hover:border-cyan-400/30"
+                      className="cursor-pointer rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-left transition hover:border-cyan-400/30 focus-visible:border-cyan-400/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300/60"
                     >
                       <p className="text-sm font-medium text-slate-100">
                         {item.title}
@@ -388,20 +416,21 @@ export default function App() {
                     }`}
                   >
                     {isUser ? (
-                      <div className="max-w-[85%] rounded-2xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-4 py-2.5 text-sm leading-relaxed text-white shadow-lg shadow-indigo-500/10 sm:max-w-[78%]">
+                      <div className="max-w-[85%] break-words rounded-2xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-4 py-2.5 text-sm leading-relaxed text-white shadow-lg shadow-indigo-500/10 sm:max-w-[78%]">
                         <p className="whitespace-pre-wrap">{m.content}</p>
                       </div>
                     ) : (
-                      <div className="group relative max-w-[90%] sm:max-w-[82%]">
+                      <div className="group relative max-w-[90%] pb-8 sm:max-w-[82%] sm:pb-0">
                         <GlassSurface
                           width="100%"
+                          height="auto"
                           borderRadius={16}
                           backgroundOpacity={0.08}
                           saturation={1.2}
                           blur={12}
-                          className="w-full border border-white/10"
+                          className="w-full max-w-full overflow-hidden border border-white/10"
                         >
-                          <div className="px-4 py-2.5 text-sm leading-relaxed text-slate-100">
+                          <div className="w-full min-w-0 break-words px-4 py-2.5 text-sm leading-relaxed text-slate-100">
                             {isStreamingEmpty ? (
                               <div className="flex items-center gap-1.5 py-1">
                                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300 [animation-delay:-0.2s]" />
@@ -417,7 +446,7 @@ export default function App() {
                         {m.content && (
                           <button
                             onClick={() => handleCopy(m.id, m.content)}
-                            className="absolute right-2 top-2 rounded-lg border border-white/10 bg-[#131A2A] p-1.5 text-slate-400 opacity-0 shadow transition hover:text-white group-hover:opacity-100"
+                            className="absolute right-1 bottom-0 rounded-lg border border-white/10 bg-[#131A2A] p-1.5 text-slate-400 opacity-100 shadow transition hover:text-white focus-visible:opacity-100 sm:top-2 sm:right-2 sm:bottom-auto sm:opacity-0 sm:group-hover:opacity-100"
                             aria-label="Copy message"
                           >
                             {copiedId === m.id ? (
@@ -438,8 +467,12 @@ export default function App() {
 
         <div className="shrink-0 border-t border-white/[0.08] bg-[#0B0F1A]/80 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:px-6">
           <div className="mx-auto w-full max-w-3xl">
+            <p className="mb-2 text-center text-[11px] leading-4 text-slate-500">
+              MOVA can make mistakes. Check important info.
+            </p>
             <PromptBar
               placeholder="Message MOVA…"
+              width={768}
               background="#151A28"
               color="#E2E8F0"
               menuBackground="#151A28"
