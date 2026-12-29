@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   Menu,
   X,
@@ -31,10 +32,17 @@ import {
 
 const SPOTLIGHT_COLOR = withAlpha(accent, 0.22);
 
-const ACTION_BUTTON_CLASS =
-  "inline-flex h-7 w-7 items-center justify-center rounded-lg transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300/60";
+const FOCUS_RING_CLASS =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300/60";
+const ACTION_BUTTON_CLASS = `inline-flex h-7 w-7 items-center justify-center rounded-lg transition motion-reduce:transition-none ${FOCUS_RING_CLASS}`;
 const ACTION_IDLE_CLASS =
   "text-slate-400 hover:bg-white/[0.06] hover:text-white";
+const SIDEBAR_LABEL_CLASS =
+  "mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400";
+const SIDEBAR_EMPTY_CLASS =
+  "rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-xs text-slate-400";
+const RECENTS_ITEM_FOCUS_CLASS =
+  "[&_li]:rounded-lg [&_li]:outline-none [&_li:focus-visible]:outline-solid [&_li:focus-visible]:outline-2 [&_li:focus-visible]:outline-offset-4 [&_li:focus-visible]:outline-cyan-300/60 motion-reduce:[&_li>span]:[transform:none]";
 
 type FeedbackKind = "up" | "down";
 
@@ -109,6 +117,10 @@ export default function App() {
   const [feedback, setFeedback] = useState<Record<string, FeedbackKind>>({});
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const recentsRef = useRef<HTMLDivElement>(null);
+  const openSidebarRef = useRef<HTMLButtonElement>(null);
+  const closeSidebarRef = useRef<HTMLButtonElement>(null);
+  const sidebarWasOpenRef = useRef(false);
   const timerRef = useRef<number | null>(null);
   const stoppedRef = useRef(false);
   const activeAssistantIdRef = useRef<string | null>(null);
@@ -124,14 +136,42 @@ export default function App() {
     (s) => s.id === activeSessionId
   );
   const hasMessages = messages.length > 0;
+  const sessionTitlesKey = sessions.map((s) => s.title).join("\n");
 
   useEffect(() => {
     if (messages.length === 0) return;
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
     scrollRef.current?.scrollTo({
       top: scrollRef.current.scrollHeight,
-      behavior: "smooth",
+      behavior: reduceMotion ? "auto" : "smooth",
     });
   }, [activeSessionId, messages.length, lastContent, streamingContent]);
+
+  useEffect(() => {
+    const container = recentsRef.current;
+    if (!container) return;
+
+    // LineSidebar renders nav > ul > li; expose each item as a button while
+    // keeping the outer "Chat navigation" landmark as the single nav region.
+    container.querySelector("nav")?.setAttribute("role", "none");
+    container.querySelector("ul")?.setAttribute("role", "none");
+
+    const items = container.querySelectorAll<HTMLLIElement>(
+      "nav > ul > li"
+    );
+    const titles = sessionTitlesKey ? sessionTitlesKey.split("\n") : [];
+    items.forEach((item, index) => {
+      item.tabIndex = 0;
+      item.setAttribute("role", "button");
+      const title = titles[index];
+      item.setAttribute(
+        "aria-label",
+        title ? `Open chat: ${title}` : `Open chat ${index + 1}`
+      );
+    });
+  }, [sessionTitlesKey]);
 
   useEffect(() => {
     return () => {
@@ -146,6 +186,36 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sidebarOpen]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 768px)");
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setSidebarOpen(false);
+    };
+    desktop.addEventListener("change", onChange);
+    return () => desktop.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (sidebarOpen) {
+      let innerFrame = 0;
+      const outerFrame = window.requestAnimationFrame(() => {
+        innerFrame = window.requestAnimationFrame(() => {
+          closeSidebarRef.current?.focus();
+        });
+      });
+      sidebarWasOpenRef.current = true;
+      return () => {
+        window.cancelAnimationFrame(outerFrame);
+        window.cancelAnimationFrame(innerFrame);
+      };
+    }
+
+    if (sidebarWasOpenRef.current) {
+      sidebarWasOpenRef.current = false;
+      openSidebarRef.current?.focus();
+    }
   }, [sidebarOpen]);
 
   const updateSessionMessages = (
@@ -284,6 +354,39 @@ export default function App() {
     setSidebarOpen(false);
   };
 
+  const handleRecentsKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement | null;
+    const item = target?.closest<HTMLElement>("li");
+    if (!item || !event.currentTarget.contains(item)) return;
+
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>("nav > ul > li")
+    );
+    const index = items.indexOf(item);
+    if (index < 0) return;
+
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      item.click();
+      return;
+    }
+
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowDown") {
+      nextIndex = Math.min(items.length - 1, index + 1);
+    } else if (event.key === "ArrowUp") {
+      nextIndex = Math.max(0, index - 1);
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = items.length - 1;
+    }
+
+    if (nextIndex === null) return;
+    event.preventDefault();
+    items[nextIndex]?.focus();
+  };
+
   const handleCopy = async (id: string, content: string) => {
     try {
       await navigator.clipboard.writeText(content);
@@ -342,9 +445,12 @@ export default function App() {
   };
 
   return (
-    <div className="relative flex h-dvh w-full overflow-hidden bg-[#0B0F1A] text-slate-100">
+    <div className="relative isolate flex h-dvh w-full overflow-hidden bg-[#0B0F1A] text-slate-100">
       {/* Aurora background */}
-      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+      >
         <div className="absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-600/25 blur-[120px]" />
         <div className="absolute -bottom-32 -right-24 h-[28rem] w-[28rem] rounded-full bg-cyan-500/20 blur-[140px]" />
         <div className="absolute left-1/2 top-1/3 h-72 w-72 -translate-x-1/2 rounded-full bg-teal-500/10 blur-[110px]" />
@@ -353,6 +459,7 @@ export default function App() {
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
+          aria-hidden="true"
           onClick={() => setSidebarOpen(false)}
           className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden"
         />
@@ -360,9 +467,12 @@ export default function App() {
 
       {/* Sidebar */}
       <aside
+        id="sidebar"
         aria-label="Sidebar"
-        className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-72 max-w-[85vw] flex-col overflow-hidden border-r border-white/10 bg-[#0F1422]/95 shadow-2xl shadow-black/40 backdrop-blur-xl transition-transform duration-300 md:static md:h-auto md:w-80 md:max-w-none md:translate-x-0 md:shadow-none ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-72 max-w-[85vw] shrink-0 flex-col overflow-hidden border-r border-white/10 bg-[#0E1320]/95 shadow-2xl shadow-black/40 backdrop-blur-xl transition-[transform,visibility] duration-300 motion-reduce:transition-none md:static md:visible md:h-auto md:w-80 md:max-w-none md:translate-x-0 md:shadow-none ${
+          sidebarOpen
+            ? "visible translate-x-0"
+            : "invisible -translate-x-full"
         }`}
       >
         <div className="flex shrink-0 items-center justify-between px-4 py-4">
@@ -375,8 +485,10 @@ export default function App() {
             </span>
           </div>
           <button
+            ref={closeSidebarRef}
+            type="button"
             onClick={() => setSidebarOpen(false)}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white md:hidden"
+            className={`rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white motion-reduce:transition-none md:hidden ${FOCUS_RING_CLASS}`}
             aria-label="Close sidebar"
           >
             <X className="h-5 w-5" aria-hidden="true" />
@@ -385,8 +497,9 @@ export default function App() {
 
         <div className="shrink-0 px-3 pb-3">
           <button
+            type="button"
             onClick={handleNewChat}
-            className="flex w-full items-center justify-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-3 py-2.5 text-sm font-medium text-white transition hover:bg-white/[0.12]"
+            className={`flex w-full items-center justify-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-3 py-2.5 text-sm font-medium text-white transition hover:bg-white/[0.12] motion-reduce:transition-none ${FOCUS_RING_CLASS}`}
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             New chat
@@ -396,56 +509,49 @@ export default function App() {
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-4">
           <nav aria-label="Chat navigation" className="flex flex-col gap-5 pt-1">
             <section aria-labelledby="sidebar-pinned-heading">
-              <h2
-                id="sidebar-pinned-heading"
-                className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500"
-              >
+              <h2 id="sidebar-pinned-heading" className={SIDEBAR_LABEL_CLASS}>
                 Pinned
               </h2>
-              <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-xs text-slate-500">
-                No pinned chats
-              </div>
+              <div className={SIDEBAR_EMPTY_CLASS}>No pinned chats</div>
             </section>
 
             <section aria-labelledby="sidebar-projects-heading">
-              <h2
-                id="sidebar-projects-heading"
-                className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500"
-              >
+              <h2 id="sidebar-projects-heading" className={SIDEBAR_LABEL_CLASS}>
                 Projects
               </h2>
-              <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-xs text-slate-500">
-                No projects
-              </div>
+              <div className={SIDEBAR_EMPTY_CLASS}>No projects</div>
             </section>
 
             <section aria-labelledby="sidebar-recents-heading">
-              <h2
-                id="sidebar-recents-heading"
-                className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500"
-              >
+              <h2 id="sidebar-recents-heading" className={SIDEBAR_LABEL_CLASS}>
                 Recents
               </h2>
               {sessions.length === 0 ? (
-                <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-xs text-slate-500">
+                <div className={SIDEBAR_EMPTY_CLASS}>
                   Your conversations will appear here.
                 </div>
               ) : (
-                <LineSidebar
-                  items={sessions.map((s) => s.title)}
-                  accentColor={accent}
-                  textColor={textMuted}
-                  markerColor={accent}
-                  proximityRadius={120}
-                  markerLength={32}
-                  markerGap={8}
-                  fontSize={0.875}
-                  defaultActive={
-                    activeSessionIndex >= 0 ? activeSessionIndex : null
-                  }
-                  onItemClick={handleSelectSession}
+                <div
+                  ref={recentsRef}
+                  onKeyDown={handleRecentsKeyDown}
                   className="w-full max-w-full overflow-hidden"
-                />
+                >
+                  <LineSidebar
+                    items={sessions.map((s) => s.title)}
+                    accentColor={accent}
+                    textColor={textMuted}
+                    markerColor={accent}
+                    proximityRadius={120}
+                    markerLength={32}
+                    markerGap={8}
+                    fontSize={0.875}
+                    defaultActive={
+                      activeSessionIndex >= 0 ? activeSessionIndex : null
+                    }
+                    onItemClick={handleSelectSession}
+                    className={`w-full max-w-full overflow-hidden ${RECENTS_ITEM_FOCUS_CLASS}`}
+                  />
+                </div>
               )}
             </section>
           </nav>
@@ -462,13 +568,20 @@ export default function App() {
       </aside>
 
       {/* Main column */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div
+        inert={sidebarOpen}
+        className="flex min-w-0 flex-1 flex-col"
+      >
         <header className="flex shrink-0 items-center justify-between border-b border-white/[0.08] px-4 py-3 backdrop-blur-md">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <button
+              ref={openSidebarRef}
+              type="button"
               onClick={() => setSidebarOpen(true)}
-              className="rounded-lg p-2 text-slate-300 hover:bg-white/10 md:hidden"
+              className={`rounded-lg p-2 text-slate-300 transition hover:bg-white/10 motion-reduce:transition-none md:hidden ${FOCUS_RING_CLASS}`}
               aria-label="Open sidebar"
+              aria-expanded={sidebarOpen}
+              aria-controls="sidebar"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -497,7 +610,10 @@ export default function App() {
           </div>
 
           <div className="hidden shrink-0 items-center gap-2 sm:flex">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            <span
+              className="h-2 w-2 rounded-full bg-emerald-400"
+              aria-hidden="true"
+            />
             <span className="text-xs text-slate-400">Ready</span>
           </div>
         </header>
@@ -522,11 +638,11 @@ export default function App() {
                       }`}
                     >
                       {isUser ? (
-                        <div className="max-w-[85%] break-words rounded-2xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-4 py-2.5 text-sm leading-relaxed text-white shadow-lg shadow-indigo-500/10 sm:max-w-[78%]">
+                        <div className="min-w-0 max-w-[85%] break-words rounded-2xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-4 py-2.5 text-sm leading-relaxed text-white shadow-lg shadow-indigo-500/10 sm:max-w-[78%]">
                           <p className="whitespace-pre-wrap">{m.content}</p>
                         </div>
                       ) : (
-                        <div className="max-w-[90%] sm:max-w-[82%]">
+                        <div className="min-w-0 max-w-[90%] sm:max-w-[82%]">
                           <GlassSurface
                             width="100%"
                             height="auto"
@@ -543,9 +659,18 @@ export default function App() {
                                   aria-label="MOVA is typing"
                                   className="flex items-center gap-1.5 py-1"
                                 >
-                                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300 [animation-delay:-0.2s]" />
-                                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300 [animation-delay:-0.1s]" />
-                                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300" />
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300 motion-reduce:animate-none [animation-delay:-0.2s]"
+                                  />
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300 motion-reduce:animate-none [animation-delay:-0.1s]"
+                                  />
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-300 motion-reduce:animate-none"
+                                  />
                                 </div>
                               ) : (
                                 <p className="whitespace-pre-wrap">{m.content}</p>
@@ -636,7 +761,7 @@ export default function App() {
 
             <div className="shrink-0 border-t border-white/[0.08] bg-[#0B0F1A]/80 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:px-6">
               <div className="mx-auto w-full max-w-3xl">
-                <p className="mb-2 text-center text-[11px] leading-4 text-slate-500">
+                <p className="mb-2 text-center text-[11px] leading-4 text-slate-400">
                   MOVA can make mistakes. Check important info.
                 </p>
                 <PromptBar
@@ -652,8 +777,9 @@ export default function App() {
                 />
                 {busy && (
                   <button
+                    type="button"
                     onClick={stopStreaming}
-                    className="mx-auto mt-2 flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 text-xs text-slate-300 hover:bg-white/[0.12]"
+                    className={`mx-auto mt-2 flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 text-xs text-slate-300 transition hover:bg-white/[0.12] motion-reduce:transition-none ${FOCUS_RING_CLASS}`}
                   >
                     <Square className="h-3 w-3 fill-current" aria-hidden="true" />
                     Stop generating
@@ -715,7 +841,7 @@ export default function App() {
                       padding: "8px 14px",
                       boxShadow: "none",
                     }}
-                    className="group flex w-full cursor-pointer items-center gap-3 border border-white/10 bg-white/[0.04] text-left transition hover:border-cyan-400/30 hover:bg-white/[0.06] focus-visible:border-cyan-400/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300/60"
+                    className={`group flex w-full cursor-pointer items-center gap-3 border border-white/10 bg-white/[0.04] text-left transition hover:border-cyan-400/30 hover:bg-white/[0.06] focus-visible:border-cyan-400/40 motion-reduce:transition-none ${FOCUS_RING_CLASS}`}
                   >
                     <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-cyan-300">
                       <item.icon className="h-4 w-4" aria-hidden="true" />
