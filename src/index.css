@@ -8,13 +8,14 @@
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: 'Geist Variable', sans-serif;
-    --color-mova-bg-base: var(--mova-bg-base);
+    --color-mova-bg-main: var(--mova-bg-main);
+    --color-mova-bg-sidebar: var(--mova-bg-sidebar);
     --color-mova-surface: var(--mova-surface);
-    --color-mova-surface-alt: var(--mova-surface-alt);
-    --color-mova-accent: var(--mova-accent);
+    --color-mova-border: var(--mova-border);
     --color-mova-text-primary: var(--mova-text-primary);
     --color-mova-text-muted: var(--mova-text-muted);
-    --color-mova-border-subtle: var(--mova-border-subtle);
+    --color-mova-accent: var(--mova-accent);
+    --color-mova-terracotta: var(--mova-terracotta);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -51,53 +52,54 @@
     --radius-lg: var(--radius);
     --radius-xl: calc(var(--radius) * 1.4);
     --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-3xl: 1.5rem;
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
 :root,
 .dark {
-    /* MOVA Aurora Glass tokens (mirrors src/lib/theme.ts) */
-    --mova-bg-base: #0B0F1A;
-    --mova-surface: #151A28;
-    --mova-surface-alt: #0E1320;
-    --mova-accent: #00f4f1;
-    --mova-text-primary: #E2E8F0;
-    --mova-text-muted: #94A3B8;
-    --mova-border-subtle: rgba(255, 255, 255, 0.08);
+    /* MOVA Classic neutral dark tokens (mirrors src/lib/theme.ts) */
+    --mova-bg-main: #212121;
+    --mova-bg-sidebar: #171717;
+    --mova-surface: #2f2f2f;
+    --mova-border: rgba(255, 255, 255, 0.08);
+    --mova-text-primary: #ececec;
+    --mova-text-muted: #9b9b9b;
+    --mova-accent: #ececec;
+    --mova-terracotta: #d97757;
 
     /* shadcn-compatible semantic tokens */
-    --background: var(--mova-bg-base);
+    --background: var(--mova-bg-main);
     --foreground: var(--mova-text-primary);
-    --card: var(--mova-surface);
+    --card: var(--mova-bg-sidebar);
     --card-foreground: var(--mova-text-primary);
     --popover: var(--mova-surface);
     --popover-foreground: var(--mova-text-primary);
     --primary: var(--mova-accent);
-    --primary-foreground: var(--mova-bg-base);
-    --secondary: var(--mova-surface-alt);
+    --primary-foreground: var(--mova-bg-sidebar);
+    --secondary: var(--mova-surface);
     --secondary-foreground: var(--mova-text-primary);
     --muted: var(--mova-surface);
     --muted-foreground: var(--mova-text-muted);
-    --accent: var(--mova-accent);
-    --accent-foreground: var(--mova-bg-base);
+    --accent: var(--mova-surface);
+    --accent-foreground: var(--mova-text-primary);
     --destructive: oklch(0.704 0.191 22.216);
-    --border: var(--mova-border-subtle);
+    --border: var(--mova-border);
     --input: rgba(255, 255, 255, 0.12);
     --ring: var(--mova-accent);
-    --chart-1: #00f4f1;
-    --chart-2: #818cf8;
-    --chart-3: #2dd4bf;
-    --chart-4: #38bdf8;
-    --chart-5: #94a3b8;
+    --chart-1: #ececec;
+    --chart-2: #d97757;
+    --chart-3: #9b9b9b;
+    --chart-4: #2f2f2f;
+    --chart-5: #171717;
     --radius: 0.625rem;
-    --sidebar: var(--mova-surface-alt);
+    --sidebar: var(--mova-bg-sidebar);
     --sidebar-foreground: var(--mova-text-primary);
     --sidebar-primary: var(--mova-accent);
-    --sidebar-primary-foreground: var(--mova-bg-base);
+    --sidebar-primary-foreground: var(--mova-bg-sidebar);
     --sidebar-accent: var(--mova-surface);
     --sidebar-accent-foreground: var(--mova-text-primary);
-    --sidebar-border: var(--mova-border-subtle);
+    --sidebar-border: var(--mova-border);
     --sidebar-ring: var(--mova-accent);
 }
 
