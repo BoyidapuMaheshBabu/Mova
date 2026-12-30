@@ -1,23 +1,49 @@
 /**
- * MOVA Classic neutral dark design tokens.
- * Mirrored as CSS custom properties in `src/index.css`.
+ * MOVA design tokens mirrored from docs/design/tokens.json
+ * and the CSS custom properties in `src/index.css`.
  */
-export const bgMain = "#212121";
-export const bgSidebar = "#171717";
-export const surface = "#2f2f2f";
-export const border = "rgba(255,255,255,0.08)";
-export const textPrimary = "#ececec";
-export const textMuted = "#9b9b9b";
-export const accent = "#ececec";
-export const terracotta = "#d97757";
+export type ThemeMode = "system" | "light" | "dark";
 
-export const theme = {
-  bgMain,
-  bgSidebar,
-  surface,
-  border,
-  textPrimary,
-  textMuted,
-  accent,
-  terracotta,
+export interface ThemeTokens {
+  canvas: string;
+  sidebar: string;
+  surface: string;
+  selected: string;
+  textMain: string;
+  textMuted: string;
+  textSubtle: string;
+  border: string;
+  accent: string;
+  accentForeground: string;
+}
+
+export const lightTokens: ThemeTokens = {
+  canvas: "#F7F8F7",
+  sidebar: "#F0F2F0",
+  surface: "#FFFFFF",
+  selected: "#E5EEF3",
+  textMain: "#202624",
+  textMuted: "#64716C",
+  textSubtle: "#87928D",
+  border: "#E1E5E2",
+  accent: "#0369A1",
+  accentForeground: "#FFFFFF",
+};
+
+export const darkTokens: ThemeTokens = {
+  canvas: "#20201F",
+  sidebar: "#191918",
+  surface: "#292928",
+  selected: "#203541",
+  textMain: "#E7E5E4",
+  textMuted: "#AAA8A2",
+  textSubtle: "#888780",
+  border: "#3A3A38",
+  accent: "#4A91B5",
+  accentForeground: "#10212B",
+};
+
+export const themeTokens = {
+  light: lightTokens,
+  dark: darkTokens,
 } as const;

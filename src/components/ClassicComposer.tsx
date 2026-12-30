@@ -51,10 +51,10 @@ export default function ClassicComposer({
   };
 
   const circularButtonClass =
-    "size-8 rounded-full bg-mova-accent text-mova-bg-sidebar hover:bg-white hover:text-mova-bg-sidebar disabled:bg-mova-accent disabled:text-mova-bg-sidebar disabled:opacity-30";
+    "size-8 rounded-full bg-mova-accent text-mova-accent-foreground hover:bg-mova-accent/90 hover:text-mova-accent-foreground dark:hover:bg-mova-accent/90 dark:hover:text-mova-accent-foreground disabled:bg-mova-accent disabled:text-mova-accent-foreground disabled:opacity-30";
 
   return (
-    <div className="rounded-3xl border border-white/10 bg-mova-surface px-4 py-3 transition-colors focus-within:border-white/25">
+    <div className="rounded-3xl border border-mova-border bg-mova-surface px-4 py-3 transition-colors focus-within:border-mova-accent focus-within:ring-2 focus-within:ring-mova-accent/20">
       <textarea
         ref={textareaRef}
         rows={1}
@@ -63,7 +63,7 @@ export default function ClassicComposer({
         onKeyDown={handleKeyDown}
         placeholder="Message MOVA…"
         aria-label="Message MOVA"
-        className="block max-h-36 w-full resize-none overflow-y-hidden border-0 bg-transparent p-0 text-[15px] leading-6 text-mova-text-primary outline-none placeholder:text-mova-text-muted"
+        className="block max-h-36 w-full resize-none overflow-y-hidden border-0 bg-transparent p-0 text-[15px] leading-6 text-mova-text-main outline-none placeholder:text-mova-text-subtle"
       />
 
       <div className="mt-2 flex items-center justify-between gap-2">
@@ -74,7 +74,7 @@ export default function ClassicComposer({
             size="icon-sm"
             aria-label="Add attachment"
             title="Attachments are not available yet"
-            className="rounded-full text-mova-text-muted hover:bg-white/5 hover:text-mova-text-primary"
+            className="rounded-full text-mova-text-muted hover:bg-mova-text-main/5 hover:text-mova-text-main dark:hover:bg-mova-text-main/5"
           >
             <Plus className="size-4" aria-hidden="true" />
           </Button>

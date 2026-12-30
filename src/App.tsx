@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   BookOpen,
   Check,
@@ -6,12 +7,15 @@ import {
   FileText,
   Lightbulb,
   Menu,
+  Monitor,
+  Moon,
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   RotateCcw,
   Search,
+  Sun,
   ThumbsDown,
   ThumbsUp,
   X,
@@ -19,12 +23,14 @@ import {
 import type { LucideIcon } from "lucide-react";
 import ClassicComposer from "@/components/ClassicComposer";
 import { Button } from "@/components/ui/button";
+import { darkTokens, lightTokens } from "@/lib/theme";
+import type { ThemeMode } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 const ICON_BUTTON_CLASS =
-  "rounded-lg text-mova-text-muted hover:bg-white/5 hover:text-mova-text-primary";
+  "rounded-lg text-mova-text-muted hover:bg-mova-text-main/5 hover:text-mova-text-main dark:hover:bg-mova-text-main/5 aria-expanded:bg-mova-selected aria-expanded:text-mova-text-main";
 const ACTION_BUTTON_CLASS =
-  "rounded-lg text-mova-text-muted hover:bg-white/5 hover:text-mova-text-primary";
+  "rounded-lg text-mova-text-muted hover:bg-mova-text-main/5 hover:text-mova-text-main dark:hover:bg-mova-text-main/5";
 const SIDEBAR_LABEL_CLASS = "mb-1.5 px-2 text-xs font-medium text-mova-text-muted";
 const SIDEBAR_EMPTY_CLASS = "px-2 text-[13px] leading-5 text-mova-text-muted";
 
@@ -75,6 +81,26 @@ const SUGGESTIONS: Suggestion[] = [
 ];
 
 const STREAM_LEAD_TICKS = 10;
+const THEME_STORAGE_KEY = "mova-theme-mode";
+
+const THEME_OPTIONS: { value: ThemeMode; label: string; icon: LucideIcon }[] = [
+  { value: "system", label: "System", icon: Monitor },
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+];
+
+function getInitialThemeMode(): ThemeMode {
+  if (typeof window === "undefined") return "system";
+  try {
+    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (stored === "system" || stored === "light" || stored === "dark") {
+      return stored;
+    }
+  } catch {
+    // ignore storage access errors
+  }
+  return "system";
+}
 
 function createId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -99,12 +125,17 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Record<string, FeedbackKind>>({});
+  const [themeMode, setThemeMode] = useState<ThemeMode>(getInitialThemeMode);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const openSidebarRef = useRef<HTMLButtonElement>(null);
   const closeSidebarRef = useRef<HTMLButtonElement>(null);
   const expandSidebarRef = useRef<HTMLButtonElement>(null);
   const newChatButtonRef = useRef<HTMLButtonElement>(null);
+  const themeMenuRef = useRef<HTMLDivElement>(null);
+  const themeMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const themeOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const sidebarWasOpenRef = useRef(false);
   const sidebarWasCollapsedRef = useRef(false);
   const timerRef = useRef<number | null>(null);
@@ -142,6 +173,70 @@ export default function App() {
       if (copyTimeoutRef.current) window.clearTimeout(copyTimeoutRef.current);
     };
   }, []);
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+
+    const applyTheme = () => {
+      const resolved: "light" | "dark" =
+        themeMode === "system"
+          ? media.matches
+            ? "dark"
+            : "light"
+          : themeMode;
+      root.classList.toggle("dark", resolved === "dark");
+      root.dataset.theme = resolved;
+      root.dataset.themeMode = themeMode;
+      root.style.colorScheme = resolved;
+      document
+        .querySelector('meta[name="theme-color"]')
+        ?.setAttribute(
+          "content",
+          resolved === "dark" ? darkTokens.canvas : lightTokens.canvas
+        );
+    };
+
+    applyTheme();
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, themeMode);
+    } catch {
+      // ignore storage access errors
+    }
+
+    if (themeMode !== "system") return;
+    media.addEventListener("change", applyTheme);
+    return () => media.removeEventListener("change", applyTheme);
+  }, [themeMode]);
+
+  useEffect(() => {
+    if (!themeMenuOpen) return;
+
+    const selectedIndex = Math.max(
+      THEME_OPTIONS.findIndex((option) => option.value === themeMode),
+      0
+    );
+    themeOptionRefs.current[selectedIndex]?.focus();
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (!themeMenuRef.current?.contains(event.target as Node)) {
+        setThemeMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setThemeMenuOpen(false);
+        themeMenuButtonRef.current?.focus();
+      }
+    };
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [themeMenuOpen, themeMode]);
 
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -390,14 +485,42 @@ export default function App() {
     });
   };
 
+  const selectThemeMode = (mode: ThemeMode) => {
+    setThemeMode(mode);
+    setThemeMenuOpen(false);
+    themeMenuButtonRef.current?.focus();
+  };
+
+  const handleThemeMenuKeyDown = (
+    event: ReactKeyboardEvent<HTMLDivElement>
+  ) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const currentIndex = themeOptionRefs.current.findIndex(
+        (node) => node === document.activeElement
+      );
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      const nextIndex =
+        (currentIndex + delta + THEME_OPTIONS.length) % THEME_OPTIONS.length;
+      themeOptionRefs.current[nextIndex]?.focus();
+    } else if (event.key === "Tab") {
+      setThemeMenuOpen(false);
+    }
+  };
+
+  const currentThemeOption =
+    THEME_OPTIONS.find((option) => option.value === themeMode) ??
+    THEME_OPTIONS[0];
+  const CurrentThemeIcon = currentThemeOption.icon;
+
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-mova-bg-main text-mova-text-primary">
+    <div className="flex h-dvh w-full overflow-hidden bg-mova-canvas text-mova-text-main">
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
           aria-hidden="true"
           onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 z-40 bg-black/60 md:hidden"
+          className="fixed inset-0 z-40 bg-overlay md:hidden"
         />
       )}
 
@@ -406,13 +529,13 @@ export default function App() {
         id="sidebar"
         aria-label="Sidebar"
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex h-dvh w-[260px] max-w-[85vw] shrink-0 flex-col overflow-hidden border-r border-mova-border bg-mova-bg-sidebar shadow-2xl shadow-black/40 transition-transform duration-200 ease-out motion-reduce:transition-none md:static md:h-auto md:max-w-none md:translate-x-0 md:shadow-none",
+          "fixed inset-y-0 left-0 z-50 flex h-dvh w-[260px] max-w-[85vw] shrink-0 flex-col overflow-hidden border-r border-mova-border bg-mova-sidebar transition-transform duration-200 ease-out motion-reduce:transition-none md:static md:h-auto md:max-w-none md:translate-x-0",
           sidebarCollapsed ? "md:hidden" : "md:visible",
           sidebarOpen ? "visible translate-x-0" : "invisible -translate-x-full"
         )}
       >
         <div className="flex shrink-0 items-center justify-between gap-2 px-3 pb-2 pt-3">
-          <span className="px-1 text-[15px] font-semibold tracking-[-0.01em] text-mova-text-primary">
+          <span className="px-1 text-[15px] font-semibold tracking-[-0.01em] text-mova-text-main">
             MOVA
           </span>
           <div className="flex items-center gap-0.5">
@@ -476,7 +599,7 @@ export default function App() {
                 placeholder="Search conversations"
                 aria-label="Search conversations"
                 autoFocus
-                className="h-9 w-full rounded-lg border border-mova-border bg-mova-surface pl-9 pr-3 text-sm text-mova-text-primary placeholder:text-mova-text-muted focus:border-white/25 focus:outline-none focus:ring-2 focus:ring-white/15"
+                className="h-9 w-full rounded-lg border border-mova-border bg-mova-surface pl-9 pr-3 text-sm text-mova-text-main placeholder:text-mova-text-subtle focus:border-mova-accent focus:outline-none focus:ring-2 focus:ring-mova-accent/20"
               />
             </div>
           </div>
@@ -488,7 +611,7 @@ export default function App() {
             type="button"
             variant="ghost"
             onClick={handleNewChat}
-            className="h-9 w-full justify-start gap-2.5 rounded-lg px-3 text-sm font-normal text-mova-text-primary hover:bg-white/5"
+            className="h-9 w-full justify-start gap-2.5 rounded-lg border border-mova-border bg-mova-surface px-3 text-sm font-normal text-mova-text-main hover:bg-mova-selected hover:text-mova-text-main dark:hover:bg-mova-selected"
           >
             <Plus className="size-4 text-mova-text-muted" aria-hidden="true" />
             New chat
@@ -534,12 +657,18 @@ export default function App() {
                         aria-current={isActive ? "true" : undefined}
                         title={session.title}
                         className={cn(
-                          "h-9 w-full min-w-0 justify-start rounded-lg px-3 text-left text-sm font-normal",
+                          "h-9 w-full min-w-0 justify-start rounded-lg px-3 text-left text-sm",
                           isActive
-                            ? "bg-mova-surface text-mova-text-primary hover:bg-mova-surface hover:text-mova-text-primary"
-                            : "text-mova-text-muted hover:bg-white/5 hover:text-mova-text-primary"
+                            ? "bg-mova-selected font-medium text-mova-text-main hover:bg-mova-selected hover:text-mova-text-main dark:hover:bg-mova-selected"
+                            : "font-normal text-mova-text-muted hover:bg-mova-text-main/5 hover:text-mova-text-main dark:hover:bg-mova-text-main/5"
                         )}
                       >
+                        {isActive && (
+                          <span
+                            aria-hidden="true"
+                            className="size-1.5 shrink-0 rounded-full bg-mova-accent"
+                          />
+                        )}
                         <span className="min-w-0 truncate">{session.title}</span>
                       </Button>
                     );
@@ -552,8 +681,8 @@ export default function App() {
 
         <div className="shrink-0 border-t border-mova-border px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 md:pb-3">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-mova-text-muted">Model</span>
-            <span className="font-medium text-mova-text-primary">
+            <span className="text-mova-text-subtle">Model</span>
+            <span className="font-medium text-mova-text-main">
               MOVA Nova 4
             </span>
           </div>
@@ -562,7 +691,7 @@ export default function App() {
 
       {/* Main column */}
       <div inert={sidebarOpen} className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-[52px] shrink-0 items-center gap-2 border-b border-mova-border bg-mova-bg-main px-3 sm:px-4">
+        <header className="flex h-[52px] shrink-0 items-center gap-2 border-b border-mova-border bg-mova-canvas px-3 sm:px-4">
           <Button
             ref={openSidebarRef}
             type="button"
@@ -589,9 +718,69 @@ export default function App() {
               <PanelLeftOpen className="size-5" aria-hidden="true" />
             </Button>
           )}
-          <h1 className="min-w-0 flex-1 truncate text-sm font-medium text-mova-text-primary">
+          <h1 className="min-w-0 flex-1 truncate text-sm font-medium text-mova-text-main">
             {hasMessages && activeSession ? activeSession.title : "New chat"}
           </h1>
+
+          <div ref={themeMenuRef} className="relative shrink-0">
+            <Button
+              ref={themeMenuButtonRef}
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setThemeMenuOpen((open) => !open)}
+              aria-label={`Theme mode: ${currentThemeOption.label}`}
+              aria-haspopup="menu"
+              aria-expanded={themeMenuOpen}
+              aria-controls={themeMenuOpen ? "theme-menu" : undefined}
+              title="Theme"
+              className={ICON_BUTTON_CLASS}
+            >
+              <CurrentThemeIcon className="size-4" aria-hidden="true" />
+            </Button>
+            {themeMenuOpen && (
+              <div
+                id="theme-menu"
+                role="menu"
+                aria-label="Theme mode"
+                onKeyDown={handleThemeMenuKeyDown}
+                className="absolute right-0 top-full z-30 mt-1.5 w-36 rounded-xl border border-mova-border bg-mova-surface p-1"
+              >
+                {THEME_OPTIONS.map((option, index) => {
+                  const Icon = option.icon;
+                  const selected = option.value === themeMode;
+                  return (
+                    <button
+                      key={option.value}
+                      ref={(node) => {
+                        themeOptionRefs.current[index] = node;
+                      }}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      tabIndex={selected ? 0 : -1}
+                      onClick={() => selectThemeMode(option.value)}
+                      className={cn(
+                        "flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-mova-accent/50",
+                        selected
+                          ? "bg-mova-selected text-mova-text-main"
+                          : "text-mova-text-muted hover:bg-mova-text-main/5 hover:text-mova-text-main"
+                      )}
+                    >
+                      <Icon className="size-4 shrink-0" aria-hidden="true" />
+                      <span className="flex-1">{option.label}</span>
+                      {selected && (
+                        <Check
+                          className="size-3.5 text-mova-accent"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </header>
 
         {hasMessages ? (
@@ -615,14 +804,14 @@ export default function App() {
                       )}
                     >
                       {isUser ? (
-                        <div className="min-w-0 max-w-[80%] whitespace-pre-wrap break-words rounded-3xl bg-mova-surface px-4 py-2.5 text-[15px] leading-6 text-mova-text-primary [overflow-wrap:anywhere]">
+                        <div className="min-w-0 max-w-[80%] whitespace-pre-wrap break-words rounded-3xl border border-mova-border bg-mova-surface px-4 py-2.5 text-[15px] leading-6 text-mova-text-main [overflow-wrap:anywhere]">
                           {m.content}
                         </div>
                       ) : (
                         <>
                           <div
                             aria-hidden="true"
-                            className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border border-mova-border bg-mova-surface text-[11px] font-semibold text-mova-text-primary"
+                            className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border border-mova-border bg-mova-selected text-[11px] font-semibold text-mova-text-main"
                           >
                             M
                           </div>
@@ -647,7 +836,7 @@ export default function App() {
                                 />
                               </div>
                             ) : (
-                              <p className="whitespace-pre-wrap break-words text-[15px] leading-[1.7] text-mova-text-primary [overflow-wrap:anywhere]">
+                              <p className="whitespace-pre-wrap break-words text-[15px] leading-[1.7] text-mova-text-main [overflow-wrap:anywhere]">
                                 {m.content}
                               </p>
                             )}
@@ -669,7 +858,7 @@ export default function App() {
                                 >
                                   {copiedId === m.id ? (
                                     <Check
-                                      className="size-3.5 text-mova-text-primary"
+                                      className="size-3.5 text-mova-accent"
                                       aria-hidden="true"
                                     />
                                   ) : (
@@ -710,7 +899,7 @@ export default function App() {
                                   className={cn(
                                     ACTION_BUTTON_CLASS,
                                     feedback[m.id] === "up" &&
-                                      "bg-mova-terracotta/10 text-mova-terracotta hover:bg-mova-terracotta/15 hover:text-mova-terracotta"
+                                      "bg-mova-selected text-mova-accent hover:bg-mova-selected hover:text-mova-accent dark:hover:bg-mova-selected dark:hover:text-mova-accent"
                                   )}
                                 >
                                   <ThumbsUp
@@ -730,7 +919,7 @@ export default function App() {
                                   className={cn(
                                     ACTION_BUTTON_CLASS,
                                     feedback[m.id] === "down" &&
-                                      "bg-mova-terracotta/10 text-mova-terracotta hover:bg-mova-terracotta/15 hover:text-mova-terracotta"
+                                      "bg-mova-selected text-mova-accent hover:bg-mova-selected hover:text-mova-accent dark:hover:bg-mova-selected dark:hover:text-mova-accent"
                                   )}
                                 >
                                   <ThumbsDown
@@ -759,7 +948,7 @@ export default function App() {
               </div>
             </main>
 
-            <div className="shrink-0 border-t border-mova-border bg-mova-bg-main px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:px-6">
+            <div className="shrink-0 border-t border-mova-border bg-mova-canvas px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:px-6">
               <div className="mx-auto w-full max-w-3xl">
                 <p className="mb-2 text-center text-[11px] leading-4 text-mova-text-muted">
                   MOVA can make mistakes. Check important info.
@@ -774,8 +963,36 @@ export default function App() {
           </>
         ) : (
           <main className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 sm:px-6">
-            <div className="mx-auto my-auto flex w-full max-w-2xl flex-col py-8">
-              <h2 className="text-center text-[26px] font-medium leading-tight tracking-[-0.02em] text-mova-text-primary sm:text-[28px]">
+            <div className="mx-auto my-auto flex w-full max-w-2xl flex-col items-center py-8">
+              <div
+                role="img"
+                aria-label="MOVA"
+                className="mb-5 flex size-12 items-center justify-center rounded-2xl border border-mova-border bg-mova-surface text-mova-text-main"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  className="size-6"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M5 16.5V7.6c0-.83.96-1.26 1.6-.72L12 11.3l5.4-4.42c.64-.54 1.6-.11 1.6.72v8.9"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M5 19h14"
+                    stroke="currentColor"
+                    strokeOpacity="0.35"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </div>
+
+              <h2 className="text-center text-[26px] font-medium leading-tight tracking-[-0.02em] text-mova-text-main sm:text-[28px]">
                 What can I help with?
               </h2>
 
@@ -798,7 +1015,7 @@ export default function App() {
                     type="button"
                     variant="ghost"
                     onClick={() => handleSend(item.prompt)}
-                    className="h-auto min-w-0 justify-start gap-2.5 rounded-xl border border-mova-border bg-transparent px-3.5 py-2.5 text-left text-sm font-normal text-mova-text-muted hover:bg-white/[0.05] hover:text-mova-text-primary"
+                    className="h-auto min-w-0 justify-start gap-2.5 rounded-xl border border-mova-border bg-transparent px-3.5 py-2.5 text-left text-sm font-normal text-mova-text-muted hover:bg-mova-text-main/5 hover:text-mova-text-main dark:hover:bg-mova-text-main/5"
                   >
                     <item.icon
                       className="size-4 shrink-0"
