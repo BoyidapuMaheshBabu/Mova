@@ -55,3 +55,28 @@ Implementation agents must read this file and inspect the images in
 - Composer: bottom-docked (or centered in empty state), surface box with Attach/Tools placeholder controls, accent Send/Stop button, muted disclaimer below.
 - Desktop: persistent sidebar. Mobile: slide-over drawer. No horizontal overflow at 375 / 768 / 1440px.
 - Accessibility: visible focus rings, aria-labels on icon-only buttons, contrast checked in both themes.
+
+## Brand Placement (Logo vs. Name)
+
+### Brand Name (Wordmark)
+- Placement: Top-left header of the sidebar (desktop) and slide-over drawer (mobile).
+- Content: Text wordmark only (e.g., "MOVA"). No icon next to it.
+- Visibility: Always visible when the sidebar/drawer is open.
+
+### Brand Logo (Mark)
+- Placement: Centered horizontally in the main stage on the Empty / New Chat state, directly above the greeting text.
+- Content: Symbol/mark only (no brand text beside it).
+- Visibility: Shown ONLY in the empty/new chat state. Hidden once a conversation has messages.
+- Do not use Claude's terracotta starburst or serif copy; use MOVA's neutral theme tokens and placeholder mark/greeting.
+
+### Mobile Empty State Anatomy (Reference: ai-chat-mobile-empty.png)
+- Top bar: menu button (left), search/account icons (right).
+- Center stack: centered Logo mark above greeting text.
+- Bottom: composer bar (Attach +, input, voice/send button).
+- EXCLUDE from implementation: the bottom 4-tab navigation bar (Chat/Projects/Code/Artifacts), the "Free plan · Upgrade" pill, and Claude branding/colors.
+
+### Mobile Sidebar Anatomy (Reference: ai-chat-mobile-sidebar.png)
+- Top: Brand Name wordmark top-left.
+- Sections: Pinned (collapsible), Recents (list + View all), More/Connections link.
+- Bottom bar: Settings gear icon (left), Circular New Chat button (right).
+- EXCLUDE Claude-specific labels/branding; use MOVA naming and standard neutral tokens.
