@@ -2,6 +2,14 @@
 
 This file is the single source of truth for any AI coding agent (Kilo Code, OpenCode, Nemotron, Super VL, etc.) working in this repository. Read this fully before planning, editing, or running commands.
 
+
+## Design Source of Truth
+- `docs/design/DESIGN.md` — authoritative visual design specification for the MOVA chat interface.
+- `docs/design/tokens.json` — machine-readable Light and Dark theme tokens.
+- `docs/design/references/` — visual references for palette, surface hierarchy, and layout spacing.
+
+If older theme notes conflict with `docs/design/DESIGN.md`, follow `docs/design/DESIGN.md`.
+
 ---
 
 ## 1. Project Identity & Phase Scope
